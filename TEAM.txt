@@ -1,0 +1,24 @@
+// File with team details and who did which part of the code
+SECTION: S35&S36
+
+ZIP_FILE:      CS213_A2_Part2_S05_ID1_ID2_ID3_ID4.zip
+
+ID1:           20240006
+NAME1:         Ibrahem Tarek Abdelaziz
+FILES1:        Numerical_Game.h, Numerical_Game.cpp, Game1&2
+
+ID2:           20250835
+NAME2:         Abdullah Mohammed Yousry
+FILES2:        InfiniteXO_Gmae.h, InfiniteXO_Game.cpp, Game3&4
+
+ID3:           20260957
+NAME3:         Shahd Taha Abdelazeem
+FILES3:        Task 1, Report, Game5&6
+
+ID4:           20260970
+NAME4:         Menna Tallah Mohamed Hamdi 
+FILES4:        main.cpp, Game7&8
+
+GITHUB:        https://github.com/ibrahemtareq/Board-game
+VIDEO_DESIGN:  https://youtube.com/...
+VIDEO_GUI:     https://youtube.com/...  
