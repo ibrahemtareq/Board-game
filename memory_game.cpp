@@ -1,4 +1,5 @@
 #include "memory_game.h"
+#include <algorithm>
 #include <iostream>
 #include <limits>
 
@@ -19,6 +20,19 @@ bool MemoryBoard::update_board(const bgf::Move<char>& move) {
 
     board[x][y] = sym;
     ++n_moves;
+    return true;
+}
+
+bool MemoryBoard::undo_move(const bgf::Move<char>& move) {
+    int x = move.get_x();
+    int y = move.get_y();
+
+    if (!in_bounds(x, y) || board[x][y] == BLANK) {
+        return false;
+    }
+
+    board[x][y] = BLANK;
+    --n_moves;
     return true;
 }
 
@@ -53,6 +67,10 @@ std::vector<std::vector<char>> MemoryBoard::get_display_matrix() const {
     return masked;
 }
 
+std::unique_ptr<bgf::Board<char>> MemoryBoard::clone() const {
+    return std::make_unique<MemoryBoard>(*this);
+}
+
 std::vector<bgf::Move<char>> MemoryBoard::get_valid_moves(char symbol) const {
     std::vector<bgf::Move<char>> moves;
     moves.reserve(9 - n_moves);
@@ -67,6 +85,82 @@ std::vector<bgf::Move<char>> MemoryBoard::get_valid_moves(char symbol) const {
     return moves;
 }
 
+// ==================== MemoryAIPlayer ====================
+
+MemoryAIPlayer::MemoryAIPlayer(std::string name, char symbol)
+    : bgf::Player<char>(std::move(name), symbol, bgf::PlayerType::AI) {
+}
+
+char MemoryAIPlayer::opponent_symbol() const {
+    return (this->symbol == 'X') ? 'O' : 'X';
+}
+
+int MemoryAIPlayer::minimax(bgf::Board<char>& sim_board, int depth, int alpha, int beta, bool is_maximizing) const {
+    bgf::Player<char> self_probe(this->name, this->symbol, bgf::PlayerType::AI);
+    bgf::Player<char> opp_probe("Opponent", opponent_symbol(), bgf::PlayerType::HUMAN);
+
+    if (sim_board.is_win(self_probe)) return 10 - depth;
+    if (sim_board.is_win(opp_probe)) return depth - 10;
+    if (sim_board.is_draw(self_probe)) return 0;
+
+    if (is_maximizing) {
+        int best_score = std::numeric_limits<int>::min();
+        for (const auto& move : sim_board.get_valid_moves(this->symbol)) {
+            sim_board.update_board(move);
+            int score = minimax(sim_board, depth + 1, alpha, beta, false);
+            sim_board.undo_move(move);
+
+            best_score = std::max(best_score, score);
+            alpha = std::max(alpha, best_score);
+            if (beta <= alpha) break;
+        }
+        return best_score;
+    }
+    else {
+        int best_score = std::numeric_limits<int>::max();
+        for (const auto& move : sim_board.get_valid_moves(opponent_symbol())) {
+            sim_board.update_board(move);
+            int score = minimax(sim_board, depth + 1, alpha, beta, true);
+            sim_board.undo_move(move);
+
+            best_score = std::min(best_score, score);
+            beta = std::min(beta, best_score);
+            if (beta <= alpha) break;
+        }
+        return best_score;
+    }
+}
+
+std::optional<bgf::Move<char>> MemoryAIPlayer::choose_move() {
+    const bgf::Board<char>* board = this->get_board_ptr();
+    if (!board) return std::nullopt;
+
+    std::unique_ptr<bgf::Board<char>> sim_board = board->clone();
+    if (!sim_board) return std::nullopt;
+
+    std::vector<bgf::Move<char>> candidates = sim_board->get_valid_moves(this->symbol);
+    if (candidates.empty()) return std::nullopt;
+
+    int best_score = std::numeric_limits<int>::min();
+    std::optional<bgf::Move<char>> best_move = std::nullopt;
+    int alpha = std::numeric_limits<int>::min();
+    int beta = std::numeric_limits<int>::max();
+
+    for (const auto& move : candidates) {
+        sim_board->update_board(move);
+        int score = minimax(*sim_board, 0, alpha, beta, false);
+        sim_board->undo_move(move);
+
+        if (score > best_score) {
+            best_score = score;
+            best_move = move;
+        }
+        alpha = std::max(alpha, best_score);
+    }
+
+    return best_move;
+}
+
 // ==================== MemoryConsoleUI ====================
 
 MemoryConsoleUI::MemoryConsoleUI()
@@ -76,21 +170,17 @@ MemoryConsoleUI::MemoryConsoleUI()
 std::array<std::shared_ptr<bgf::Player<char>>, 2> MemoryConsoleUI::setup_players() {
     auto create_player = [this](const std::string& label, char symbol) -> std::shared_ptr<bgf::Player<char>> {
         std::string name = prompt_player_name(label);
+        bgf::PlayerType type = prompt_player_type(label);
 
-        std::cout << "Choose " << label << " type:\n"
-                  << "1. Human\n"
-                  << "2. Random Computer\n> ";
-        int choice = 1;
-        while (!(std::cin >> choice) || choice < 1 || choice > 2) {
-            std::cin.clear();
-            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-            std::cout << "Invalid choice. Enter 1 or 2: ";
-        }
-
-        if (choice == 2) {
+        switch (type) {
+        case bgf::PlayerType::RANDOM:
             return std::make_shared<bgf::RandomPlayer<char>>(name, symbol);
+        case bgf::PlayerType::AI:
+            return std::make_shared<MemoryAIPlayer>(name, symbol);
+        case bgf::PlayerType::HUMAN:
+        default:
+            return std::make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);
         }
-        return std::make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);
     };
 
     return {
